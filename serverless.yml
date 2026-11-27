@@ -1,0 +1,88 @@
+service: order-api
+frameworkVersion: '4'
+configValidationMode: error
+
+provider:
+  name: aws
+  region: us-east-1
+  runtime: nodejs24.x
+  architecture: arm64
+  stage: ${opt:stage, 'dev'}
+  environment:
+    ORDERS_TABLE: ${self:service}-orders-${sls:stage}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+          Resource:
+            - !GetAtt OrdersTable.Arn
+            - !Sub "${OrdersTable.Arn}/index/customer-index"
+
+functions:
+  createOrder:
+    handler: functions/createOrder.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /orders
+
+  listOrders:
+    handler: functions/listOrders.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /orders
+
+  getOrder:
+    handler: functions/getOrder.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /orders/{id}
+
+  updateOrder:
+    handler: functions/updateOrder.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /orders/{id}
+
+  deleteOrder:
+    handler: functions/deleteOrder.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /orders/{id}
+
+resources:
+  Resources:
+    OrdersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}-orders-${sls:stage}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+          - AttributeName: customer
+            AttributeType: S
+          - AttributeName: createdAt
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: customer-index
+            KeySchema:
+              - AttributeName: customer
+                KeyType: HASH
+              - AttributeName: createdAt
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
